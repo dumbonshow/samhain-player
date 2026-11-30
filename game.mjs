@@ -211,9 +211,28 @@ const gates = {
 };
 
 const transitionCards = { 1: [], 2: ['2-19'], 3: ['3-16'], 4: [] };
+const chapterPassphrases = {
+  1: { target: 'blue', phrase: 'ありがとうございます' },
+  2: { target: 'jack', phrase: 'いっしょにかえりましょう' },
+  3: { target: 'man', phrase: 'おなまえはなんですか' },
+  4: { target: 'brown-cow', phrase: 'おやすみなさい' }
+};
+const chapterSupplies = [
+  ['apple'],
+  ['ember', 'lantern'],
+  ['spear', 'ring', 'weapon'],
+  ['pie', 'lit-lantern', 'oats']
+];
+
 for (let act = 1; act <= 4; act++) {
   register(act, `next-${act}`, '', '', transitionCards[act], {
     needs: gates[act], next: act + 1
+  });
+  register(act, `pass-${act}`, '', '', act === 3 ? ['3-15', ...transitionCards[act]] : transitionCards[act], {
+    next: act + 1,
+    supplies: chapterSupplies.slice(act).flat(),
+    discard: chapterSupplies[act - 1],
+    message: act === 4 ? '口令正确，四幕完结。' : '口令正确，后续各幕所需的道具已放入道具栏。'
   });
 }
 
@@ -222,7 +241,8 @@ export function newGame() {
 }
 
 function includesAll(events, required = []) {
-  return required.every(id => events.includes(id));
+  // The third shortcut also reveals the sisters' names for the final rite.
+  return required.every(id => events.includes(id) || (id === '3-15' && events.includes('pass-3')));
 }
 
 export function gate(state) {
@@ -271,10 +291,16 @@ export function perform(state, id) {
   if (id === 'blocked-offering' && !state.inventory.includes('oats')) {
     return reject(state, 'オート麦を持っていません。');
   }
-  const inventory = state.inventory.filter(item => item !== rule.remove);
-  if (rule.add) inventory.push(rule.add);
-  const cards = id === 'next-4' ? endingCards(state) : rule.cards;
-  const feedback = rule.add ? `入手 · ${items[rule.add][0]}`
+  const inventory = state.inventory.filter(item => item !== rule.remove && !rule.discard?.includes(item));
+  for (const item of rule.supplies ?? []) {
+    if (!inventory.includes(item)) inventory.push(item);
+  }
+  // Pre-supplied items can still reveal their original investigation cards.
+  const acquired = rule.add && !inventory.includes(rule.add)
+    && !state.events.some(event => rules.get(event)?.remove === rule.add);
+  if (acquired) inventory.push(rule.add);
+  const cards = rule.next === 5 ? endingCards(state) : rule.cards;
+  const feedback = acquired ? `入手 · ${items[rule.add][0]}`
     : rule.remove ? `道具欄から移動 · ${items[rule.remove][0]}` : '';
   return {
     state: { act: rule.next ?? state.act, events: [...state.events, id], inventory },
@@ -282,6 +308,15 @@ export function perform(state, id) {
     message: [rule.message, feedback].filter(Boolean).join('　') || '結果を確認できます。',
     changed: true
   };
+}
+
+export function redeemPassphrase(state, target, input) {
+  const passphrase = chapterPassphrases[state.act];
+  const normalized = input.trim().replace(/[。.!！?？]$/u, '').trimEnd();
+  if (!passphrase || target !== passphrase.target || normalized !== passphrase.phrase) {
+    return reject(state, '口令与当前对象不匹配，请再试一次。');
+  }
+  return perform(state, `pass-${state.act}`);
 }
 
 export function explore(state, target, verb) {
@@ -330,7 +365,7 @@ export function lastResult(state) {
   if (!id) return { cards: [], message: '' };
   const rule = rules.get(id);
   return {
-    cards: id === 'next-4' ? endingCards(state) : rule.cards,
+    cards: rule.next === 5 ? endingCards(state) : rule.cards,
     message: rule.message ?? ''
   };
 }

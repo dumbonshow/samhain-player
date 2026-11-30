@@ -127,6 +127,10 @@ dialog::backdrop { background: #071018db; }
 #large-image { display: block; margin-inline: auto; width: auto; height: auto; max-width: 100%; }
 .confirm { max-width: 26rem; background: var(--card); color: var(--ink); padding: 1.15rem; }
 .confirm form { display: flex; justify-content: end; gap: .5rem; }
+.passphrase form { display: grid; gap: .4rem; }
+.passphrase input { width: 100%; min-width: 0; padding: .45rem; font: inherit; }
+.passphrase .status { margin: 0; }
+.passphrase .action-row { justify-content: flex-end; }
 @media (max-width: 720px) {
   .frame { width: calc(100% - 1.25rem); }
   .layout { grid-template-columns: 1fr; }

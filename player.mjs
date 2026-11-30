@@ -4,7 +4,7 @@ import { cardText } from './card-text.mjs';
 import { appendRuby, setJapaneseText } from './ruby.mjs';
 import {
   availableTargets, endingCards, explorationVerbs, explore, gate, items, itemVerbs, lastResult,
-  newGame, perform, restoreGame, routeFor, saveGame, seenCards, useItem, verbs
+  newGame, perform, redeemPassphrase, restoreGame, routeFor, saveGame, seenCards, useItem, verbs
 } from './game.mjs';
 
 const key = 'samhain-player-save-v1';
@@ -298,13 +298,62 @@ function actionPanel() {
   title.tabIndex = -1;
   panel.append(ja('div', 'panel-label', '調査 · INVESTIGATE'), title);
   if (!name) {
-    panel.append(el('p', 'muted', '点击故事中的红色关键词，再选择日语动词。'));
+    panel.append(el('p', 'muted', '点击故事中的红色关键词，再选择日语动词或「输入口令」。'));
     return panel;
   }
   panel.append(verbButtons(explorationVerbs(state.act), verb => {
     if (syncBeforeAction()) apply(explore(state, selectedTarget, verb), { scrollToResult: true });
   }));
+  panel.append(passphraseControl(name));
   return panel;
+}
+
+function passphraseControl(name) {
+  const control = el('div', 'action-row');
+  const dialog = el('dialog', 'confirm passphrase');
+  const heading = el('h3', '', '输入过关口令');
+  heading.id = 'passphrase-title';
+  dialog.setAttribute('aria-labelledby', heading.id);
+  const target = el('p');
+  target.append('对 ', ja('strong', '', name), ' 输入口令');
+  const form = el('form');
+  const label = el('label', '', '日语口令');
+  const input = el('input');
+  input.lang = 'ja';
+  input.id = 'chapter-passphrase';
+  input.required = true;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  label.htmlFor = input.id;
+  const submit = el('button', 'primary', '确认');
+  submit.type = 'submit';
+  const status = el('p', 'status');
+  status.setAttribute('role', 'status');
+  const actions = el('div', 'action-row');
+  actions.append(button('取消', 'secondary', () => dialog.close()), submit);
+  form.append(label, input, status, actions);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!syncBeforeAction()) return;
+    const result = redeemPassphrase(state, selectedTarget, input.value);
+    if (result.changed) {
+      dialog.close();
+      apply(result);
+    } else {
+      status.textContent = result.message;
+      input.focus();
+    }
+  });
+  dialog.append(heading, target, form);
+  const open = button('输入口令', 'secondary', () => {
+    form.reset();
+    status.textContent = '';
+    dialog.showModal();
+    input.focus();
+  });
+  open.setAttribute('aria-haspopup', 'dialog');
+  control.append(open, dialog);
+  return control;
 }
 
 function renderScene(actNumber) {
